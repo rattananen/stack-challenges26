@@ -159,7 +159,7 @@ struct Kernel {
 	int prepare(size_t h) {
 		return make_heap(mem, h);
 	}
-	// run until every thread is finished, return fail_deadlock if some operation can never complete
+	//this scheduler is design for keep running forever but we need result, it's reason why unfinished and completed were added
 	int run(Tasks& tasks) {
 		while (true) { //maybe simulate scheduler
 			do_free_request();
@@ -192,7 +192,7 @@ struct Kernel {
 				continue;
 			}
 			else if (err) {
-				return err; //something wrong happen
+				return err; //something went wrong
 			}
 			th->q.pop_front();//success pop op
 			completed++;
@@ -409,7 +409,7 @@ int cmd_test() {
 			return 1;
 		}
 
-		std::cout << std::format("expect={:<2} ans={:<2}\n\n", test.expect, rs.last_result());
+		std::cout << std::format("expect={:<2} ans={:<2} {}\n\n", test.expect, rs.last_result(), rs.last_result() == test.expect ? "ok":"fail");
 	}
 	return 0;
 }
@@ -441,8 +441,6 @@ int cmd_with_input() {
 			std::cerr << std::format("parse error code={}\n", err);
 			return 1;
 		}
-
-		std::cout << in;
 
 		err = rs(in);
 		if (err) {
