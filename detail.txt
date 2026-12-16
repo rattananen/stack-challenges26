@@ -1,0 +1,60 @@
+Small embedded systems often run on a real-time operating system (RTOS) with one fixed block of memory shared by every thread. There is no operating system underneath to ask for more, so when the pool can't satisfy a request, the thread waits until another thread gives memory back. For instance, ThreadX byte pools and Zephyr heaps both work this way. Unlike malloc, which returns NULL or grows the heap, these allocators block.
+
+Waiting has two causes: other threads holding the memory, and fragmentation. A request can fail even when plenty of memory is free in total, because no single free gap is big enough.
+
+In this challenge you simulate such a pool and report how long the allocations had to wait.
+
+A simplified model
+The rules below are a deliberately simplified model, not a description of any real allocator. Four simplifications to keep in mind:
+
+Discrete time. The system runs in ticks, on a single core. Within a tick, threads take turns in a fixed order, so every input has exactly one answer.
+Stack-order frees. A real free takes a pointer. Here each thread frees its blocks in reverse order of allocation, as with nested scopes or destructors, so a free needs no argument.
+Delayed reclamation. A freed block returns to the pool at the start of the next tick, not immediately. Real allocators use similar deferred schemes, such as mimalloc's delayed free lists.
+No block headers. Real allocators store bookkeeping next to each block. Here a block uses exactly its rounded size, nothing more.
+These rules and everything that follows are fixed. Your program simulates them exactly as written; it doesn't choose its own allocation policy or scheduling.
+
+The heap
+The heap has H bytes, at addresses 0 to H-1, and starts empty.
+
+Rounding. Each allocation request is rounded up to a multiple of 8 bytes, so a request for 3 bytes takes 8, and a request for 13 takes 16.
+Placement. An allocation needs one contiguous range of free bytes of its rounded size. It must go at the lowest address where such a range exists (first fit). Blocks never move, and there is no compaction.
+Freeing. A freed block's bytes become free again, and they join any free bytes next to them.
+Threads
+Each thread runs its own operations as a small program: its lines from the input, top to bottom.
+
+A n allocates n bytes (n rounded up to the nearest multiple of 8).
+F frees that thread's most recently allocated block that it hasn't released yet, like popping a stack. A thread can only free its own blocks.
+A thread executes its operations in order, and completes at most one operation per tick. A line's timestamp is the earliest tick at which that operation may start, so an operation can run later than its timestamp. If a thread has two lines with the same timestamp, the second waits until the following tick, because the first one uses up that thread's turn.
+
+Ticks
+Time advances in ticks 1, 2, 3, .... Every tick happens, including ticks where the input has no lines. At each tick:
+
+Blocks freed during the previous tick return to the pool. A free never helps an allocation in the same tick.
+A thread is active if its next operation's timestamp is at most the current tick. Active threads take their turns in the order their next operations appear in the input.
+Each active thread attempts its next operation:
+F frees the thread's most recent unfreed block (i.e. last allocated block that is still allocated). The freed block only returns to the pool at the start of the next tick. The operation completes.
+A n tries to allocate n bytes (rounded up to a multiple of 8). If some contiguous free range is large enough, the block is placed there and the operation completes. Otherwise the allocation blocks: it stays as the thread's next operation, it is tried again next tick, and nothing after it on that thread can run in the meantime, including its own frees.
+In one tick, every active thread can complete an operation, but no thread completes more than one.
+
+Input
+The first line is heap size, H. Every following line is one of:
+
+t thread A n
+t thread F
+A n allocates n bytes; F frees a block.
+
+You may take the input in any convenient format, for example a list of tuples or separate arrays, as long as it isn't pre-processed, reordered or reduced.
+
+You can rely on the following:
+
+H is a positive multiple of 8.
+Timestamps are positive integers in non-decreasing order, possibly with gaps.
+Every n is between 1 and H.
+Within each thread, every F has a block to release: before each F, the thread has more As than Fs.
+Not every block has to be freed. A block that is never freed simply stays allocated until the end. That doesn't make the output -1 on its own: the answer is -1 only when some operation can never complete.
+Output
+The cost of an allocation is completion tick - timestamp + 1, so an allocation that succeeds at its own timestamp costs 1. Output the sum of the costs of all allocations.
+
+If the simulation can never finish, output -1. This happens when a whole tick passes, at or after the last timestamp in the input, without any operation completing. From then on nothing can change.
+
+The answer is the simulated cost, measured in ticks. How long your program takes to run, or how efficiently it manages memory, has no effect on it.
